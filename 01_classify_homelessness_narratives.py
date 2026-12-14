@@ -24,22 +24,28 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from docx import Document
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Inches, Pt
 
 load_dotenv()
 
 MODEL = "gpt-5.4-mini-2026-03-17"
-SEED = 20260720 # Date of processing
+SEED = 20260720 # Date of original processing
 REQUIRED_COLUMNS = ["post_id", "text", "city", "url"]
 OUTPUT_COLUMNS = REQUIRED_COLUMNS + ["narrative", "specific_topic"]
 
 TOPICS = {
-    "Housing Crisis": [
+    "Housing Pressure": [
         "Housing affordability and rising rents",
         "Eviction, displacement, and insecure tenancy (i.e., across ownership, rent, co-op etc. setups)",
         "Poverty, unemployment, and income insecurity",
         "Non-market and supportive housing solutions",
     ],
-    "Public Life Crisis": [
+    "Public Life Disruption": [
         "Encampments in public space",
         "Encampment clearance, displacement",
         "Perceived lack of public order, safety",
@@ -47,7 +53,7 @@ TOPICS = {
         "Visible substance use, drug-related activity",
         "Neighbourhood change and public-space contestation",
     ],
-    "(Society) Moral Crisis": [
+    "(Society) Moral Shortcoming": [
         "First-person accounts of homelessness",
         "Requests for assistance due to imminent homelessness",
         "Access to food, hygiene, employment, and other basic needs",
@@ -90,12 +96,12 @@ Classify the post's dominant substantive meaning into exactly one permitted spec
 Classify framing, not keyword occurrence. Choose the central issue, argument, experience, request, or policy response; use Unclear or mixed sparingly.
 
 Use these theme definitions:
-- Housing Crisis: primarily explains homelessness through housing markets, poverty, inequality, income, employment, eviction, inadequate housing supply, or other structural conditions.
-- Public Life Crisis: primarily discusses encampments, public-space use, safety, cleanliness, crime, neighbourhood impacts, downtown conditions, or conflicts over shared urban spaces.
-- (Society) Moral Crisis: centers shared lived experiences, immediate needs, survival, help-seeking, humanitarian assistance, shelter experiences, empathy, stigma, dignity, or direct community support.
+- Housing Pressure: primarily explains homelessness through housing markets, poverty, inequality, income, employment, eviction, inadequate housing supply, or other structural conditions.
+- Public Life Disruption: primarily discusses encampments, public-space use, safety, cleanliness, crime, neighbourhood impacts, downtown conditions, or conflicts over shared urban spaces.
+- (Society) Moral Shortcoming: centers shared lived experiences, immediate needs, survival, help-seeking, humanitarian assistance, shelter experiences, empathy, stigma, dignity, or direct community support.
 - Governance and Policy Challenge: focuses on what governments, police, health systems, service providers, or public institutions are doing or should do.
 
-When both could apply, classify visible substance use or drug-related activity as Public Life Crisis when the focus is a public-space impact; classify mental-health, addiction, harm-reduction, or rehabilitation responses as Governance and Policy Challenge when the focus is an institutional or service response. Exclude posts that are not about homelessness, even if they contain relevant keywords. Use Not relevant to homelessness for these.
+When both could apply, classify visible substance use or drug-related activity as Public Life Disruption when the focus is a public-space impact; classify mental-health, addiction, harm-reduction, or rehabilitation responses as Governance and Policy Challenge when the focus is an institutional or service response. Exclude posts that are not about homelessness, even if they contain relevant keywords. Use Not relevant to homelessness for these.
 
 Allowed narrative-to-topic mapping:
 """ + json.dumps(TOPICS, ensure_ascii=False, indent=2)
@@ -197,13 +203,63 @@ def validate(source: pd.DataFrame, output: pd.DataFrame) -> None:
     assert source["post_id"].value_counts(dropna=False).sort_index().equals(output["post_id"].value_counts(dropna=False).sort_index()), "post_id occurrences changed."
 
 
+def export_classification_table(output: pd.DataFrame, path: Path) -> None:
+    """Save the four substantive themes and their topic counts as a Word table."""
+    document = Document()
+    section = document.sections[0]
+    section.left_margin = section.right_margin = Inches(0.7)
+    normal = document.styles["Normal"]
+    normal.font.name = "Times New Roman"
+    normal.font.size = Pt(10)
+    normal.paragraph_format.space_after = Pt(0)
+
+    table = document.add_table(rows=1, cols=4)
+    table.autofit = False
+    widths = (1.2, 4.4, 0.45, 0.8)
+    for column, width in zip(table.columns, widths):
+        column.width = Inches(width)
+    table.style = "Table Grid"
+    header = table.rows[0]
+    header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+    for cell, label, width in zip(header.cells, ("Theme", "Code", "n", "% of theme"), widths):
+        cell.width = Inches(width)
+        cell.text = label
+        cell.paragraphs[0].runs[0].bold = True
+        shading = OxmlElement("w:shd")
+        shading.set(qn("w:fill"), "EDEDED")
+        cell._tc.get_or_add_tcPr().append(shading)
+
+    counts = output.groupby(["narrative", "specific_topic"]).size()
+    for theme, topics in TOPICS.items():
+        if theme in {"Unclear or mixed", "Not relevant to homelessness"}:
+            continue
+        total = sum(int(counts.get((theme, topic), 0)) for topic in topics)
+        first_row = len(table.rows)
+        for topic in topics:
+            count = int(counts.get((theme, topic), 0))
+            cells = table.add_row().cells
+            for cell, width in zip(cells, widths):
+                cell.width = Inches(width)
+                cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
+            cells[1].text = topic
+            cells[2].text = str(count)
+            cells[3].text = f"{100 * count / total if total else 0:.1f}"
+            for cell in cells[2:]:
+                cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        theme_cell = table.cell(first_row, 0).merge(table.cell(len(table.rows) - 1, 0))
+        paragraph = theme_cell.paragraphs[0]
+        paragraph.add_run(theme).bold = True
+        paragraph.add_run(f"\n(n = {total})")
+    document.save(path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--input",
-        default="homeless_reddit_04-05-2026_clean_posts.csv",
+        default="filtered_posts_20261214.csv",
         type=Path,
-        help="Source CSV (default: homeless_reddit_04-05-2026_clean_posts.csv).",
+        help="Source CSV (default: filtered_posts_20261214.csv).",
     )
     parser.add_argument("--output", default="homelessness_narrative_topic_classification.csv", type=Path)
     parser.add_argument("--checkpoint", default="homelessness_classification_checkpoint.jsonl", type=Path)
@@ -273,7 +329,11 @@ def main() -> None:
     validate(carried.reset_index(drop=True), output)
     output.to_csv(args.output, index=False, encoding="utf-8")
 
+    document_path = args.output.with_suffix(".docx")
+    export_classification_table(output, document_path)
+
     print(f"Saved {args.output} with {len(output)} rows.")
+    print(f"Saved {document_path}.")
     print("\nNarrative counts:\n" + output["narrative"].value_counts().to_string())
     print("\nTen most common topics:\n" + output["specific_topic"].value_counts().head(10).to_string())
     for narrative, sample in output.groupby("narrative", sort=False):

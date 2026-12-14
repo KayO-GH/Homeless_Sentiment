@@ -35,9 +35,9 @@ EXCLUDED_NARRATIVES = {
 }
 
 NARRATIVE_OUTPUTS = (
-    ("Housing Crisis", "housing_crisis.png"),
-    ("Public Life Crisis", "public_life_crisis.png"),
-    ("(Society) Moral Crisis", "society_moral_crisis.png"),
+    ("Housing Pressure", "housing_pressure.png"),
+    ("Public Life Disruption", "public_life_disruption.png"),
+    ("(Society) Moral Shortcoming", "society_moral_shortcoming.png"),
     ("Governance and Policy Challenge", "governance_and_policy_challenge.png"),
 )
 

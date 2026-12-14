@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 
-source_file = Path("homeless_reddit_04-05-2026_clean_posts.csv")
+source_file = Path("filtered_posts_20261214.csv")
 target_file = Path("homelessness_narrative_topic_classification.csv")
 output_file = Path("homelessness_narrative_topic_classification_with_created_utc.csv")
 
