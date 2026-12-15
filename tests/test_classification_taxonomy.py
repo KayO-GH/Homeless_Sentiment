@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 import pandas as pd
+from docx import Document
 
 
 MODULE_PATH = Path(__file__).parents[1] / "01_classify_homelessness_narratives.py"
@@ -54,6 +56,34 @@ SAFETY_THEMES = {"Unclear or mixed", "Not relevant to homelessness"}
 
 
 class ClassificationTaxonomyTests(unittest.TestCase):
+    def test_word_table_counts_percentages_and_empty_themes(self) -> None:
+        housing, public = list(classifier.TOPICS)[:2]
+        rows = [
+            (housing, "Housing affordability and rising rents"),
+            (housing, "Housing affordability and rising rents"),
+            (housing, "Poverty, unemployment, and income insecurity"),
+            ("Not relevant to homelessness", "Animal shelter or animal rescue"),
+        ]
+        output = pd.DataFrame(rows, columns=["narrative", "specific_topic"])
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "report.docx"
+            classifier.export_classification_table(output, path)
+            table = Document(path).tables[0]
+            self.assertEqual([cell.text for cell in table.rows[0].cells],
+                             ["Theme", "Code", "n", "% of theme"])
+            self.assertEqual(table.cell(1, 0).text, f"{housing}\n(n = 3)")
+            self.assertEqual(table.cell(1, 0)._tc, table.cell(4, 0)._tc)
+            self.assertEqual([cell.text for cell in table.rows[1].cells[1:]],
+                             ["Housing affordability and rising rents", "2", "66.7"])
+            self.assertEqual([cell.text for cell in table.rows[3].cells[1:]],
+                             ["Poverty, unemployment, and income insecurity", "1", "33.3"])
+            self.assertEqual(table.cell(5, 0).text, f"{public}\n(n = 0)")
+            self.assertEqual(table.cell(5, 3).text, "0.0")
+            self.assertEqual(len(table.rows), 1 + sum(
+                len(topics) for theme, topics in classifier.TOPICS.items()
+                if theme not in SAFETY_THEMES
+            ))
+
     def test_revised_codes_map_to_exactly_one_theme(self) -> None:
         self.assertEqual(set(classifier.TOPICS), set(REVISED_TOPICS) | SAFETY_THEMES)
         self.assertEqual(

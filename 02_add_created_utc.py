@@ -15,7 +15,7 @@ if source["post_id"].duplicated().any():
 
 source["created_utc"] = pd.to_datetime(
     source["created_utc"],
-    format="%m/%d/%Y %H:%M",
+    format="mixed",
     errors="raise",
 ).dt.strftime("%Y-%m-%d %H:%M:%S")
 

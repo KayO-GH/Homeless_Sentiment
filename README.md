@@ -89,6 +89,8 @@ uv run python 01_classify_homelessness_narratives.py \
 
 Reduce concurrency if needed with `--workers 4`. The input must contain `post_id`, `text`, `city`, and `url`.
 
+The classifier also saves an editable Word table alongside the output CSV, using the same base name and a `.docx` extension. It reports topic counts and percentages within each of the four substantive themes; unclear and unrelated classifications remain in the CSV.
+
 The revised themes taxonomy changes the values in `narrative` and `specific_topic`. Start it with a new checkpoint (as shown above) and do not combine its output or checkpoint rows with classifications created under the previous taxonomy.
 
 ### 2. Add and normalize `created_utc`
