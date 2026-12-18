@@ -84,6 +84,7 @@ print(city_counts)
 # finally save filtered posts
 
 # rename column 'selftext' to 'text' if it exists and 'id' to 'post_id' if it exists
+filtered = filtered.rename(columns={"selftext": "text", "id": "post_id"})
 filtered.to_csv(
     "filtered_posts_{}.csv".format(pd.Timestamp.now().strftime("%Y%m%d")),
     index=False

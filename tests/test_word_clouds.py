@@ -119,12 +119,12 @@ class WordCloudTests(unittest.TestCase):
     @patch.object(word_clouds, "get_stopwords", return_value=STOPWORDS)
     def test_generate_expected_groups(self, _mock_stopwords: object) -> None:
         rows = [
-            {"text": "alpha", "narrative": "Housing Crisis"},
-            {"text": "beta", "narrative": "Public Life Crisis"},
-            {"text": "gamma", "narrative": "(Society) Moral Crisis"},
-            {"text": "delta", "narrative": "Governance and Policy Challenge"},
-            {"text": "excluded", "narrative": "Unclear or mixed"},
-            {"text": "irrelevant", "narrative": "Not relevant to homelessness"},
+            {"combined_text": "alpha", "narrative": "Housing Crisis"},
+            {"combined_text": "beta", "narrative": "Public Life Crisis"},
+            {"combined_text": "gamma", "narrative": "(Society) Moral Crisis"},
+            {"combined_text": "delta", "narrative": "Governance and Policy Challenge"},
+            {"combined_text": "excluded", "narrative": "Unclear or mixed"},
+            {"combined_text": "irrelevant", "narrative": "Not relevant to homelessness"},
         ]
         with self._temporary_directory() as directory:
             input_path = Path(directory) / "input.csv"
@@ -141,7 +141,7 @@ class WordCloudTests(unittest.TestCase):
             word_clouds.create_wordcloud("homeless sleeping rough", Path("unused.png"), "Empty")
         with self._temporary_directory() as directory:
             input_path = Path(directory) / "missing.csv"
-            pd.DataFrame({"text": ["alpha"]}).to_csv(input_path, index=False)
+            pd.DataFrame({"combined_text": ["alpha"]}).to_csv(input_path, index=False)
             with self.assertRaisesRegex(ValueError, "narrative"):
                 word_clouds.generate_wordclouds(input_path, Path(directory) / "clouds")
 
@@ -150,7 +150,7 @@ class WordCloudTests(unittest.TestCase):
         with self._temporary_directory() as directory:
             input_path = Path(directory) / "partial.csv"
             pd.DataFrame(
-                [{"text": "alpha", "narrative": "Housing Crisis"}]
+                [{"combined_text": "alpha", "narrative": "Housing Crisis"}]
             ).to_csv(input_path, index=False)
             with self.assertRaisesRegex(ValueError, "Public Life Crisis"):
                 word_clouds.generate_wordclouds(input_path, Path(directory) / "clouds")

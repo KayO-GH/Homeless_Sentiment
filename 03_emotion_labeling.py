@@ -42,10 +42,10 @@ def main() -> None:
         f"{args.input.stem}_with_emotion{args.input.suffix}"
     )
     data = pd.read_csv(args.input)
-    if "text" not in data.columns:
-        raise ValueError("Input CSV must contain a 'text' column.")
+    if "combined_text" not in data.columns:
+        raise ValueError("Input CSV must contain a 'combined_text' column.")
 
-    texts = data["text"].fillna("").astype(str).tolist()
+    texts = data["combined_text"].fillna("").astype(str).tolist()
     emotions = ["neutral"] * len(texts)
     scores = [0.0] * len(texts)
 

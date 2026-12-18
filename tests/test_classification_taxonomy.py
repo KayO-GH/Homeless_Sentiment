@@ -56,6 +56,12 @@ SAFETY_THEMES = {"Unclear or mixed", "Not relevant to homelessness"}
 
 
 class ClassificationTaxonomyTests(unittest.TestCase):
+    def test_combine_title_and_text_with_missing_values(self) -> None:
+        self.assertEqual(classifier.combine_title_text(" Title ", " Body "), "Title\n\nBody")
+        self.assertEqual(classifier.combine_title_text("Title", None), "Title")
+        self.assertEqual(classifier.combine_title_text(float("nan"), "Body"), "Body")
+        self.assertEqual(classifier.combine_title_text(None, None), "")
+
     def test_word_table_counts_percentages_and_empty_themes(self) -> None:
         housing, public = list(classifier.TOPICS)[:2]
         rows = [
@@ -108,7 +114,7 @@ class ClassificationTaxonomyTests(unittest.TestCase):
 
     def test_blank_text_uses_retained_safeguard(self) -> None:
         self.assertEqual(
-            classifier.classify("", "Toronto"),
+            classifier.classify(""),
             {"narrative": "Unclear or mixed", "specific_topic": "Insufficient text"},
         )
 
@@ -130,7 +136,7 @@ class ClassificationTaxonomyTests(unittest.TestCase):
         ]
         source = pd.DataFrame(
             [
-                {"post_id": str(index), "text": f"post {index}", "city": "Toronto", "url": f"https://example.com/{index}"}
+                {"post_id": str(index), "author": "Author", "title": "Title", "text": f"post {index}", "city": "Toronto", "url": f"https://example.com/{index}", "combined_text": f"Title\n\npost {index}"}
                 for index in range(len(labels))
             ]
         )

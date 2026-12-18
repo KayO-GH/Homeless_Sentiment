@@ -320,13 +320,13 @@ def create_wordcloud(
 def generate_wordclouds(input_path: Path, output_dir: Path) -> list[Path]:
     """Generate aggregate and per-narrative word clouds from a classification CSV."""
     data = pd.read_csv(input_path)
-    required_columns = {"text", "narrative"}
+    required_columns = {"combined_text", "narrative"}
     missing_columns = required_columns - set(data.columns)
     if missing_columns:
         missing = ", ".join(sorted(missing_columns))
         raise ValueError(f"Input CSV must contain columns: {missing}.")
 
-    usable = data[data["text"].notna() & data["text"].astype(str).str.strip().ne("")]
+    usable = data[data["combined_text"].notna() & data["combined_text"].astype(str).str.strip().ne("")]
     groups = [("All included narratives", usable[~usable["narrative"].isin(EXCLUDED_NARRATIVES)], "all_narratives.png")]
     groups.extend(
         (narrative, usable[usable["narrative"].eq(narrative)], filename)
@@ -336,7 +336,7 @@ def generate_wordclouds(input_path: Path, output_dir: Path) -> list[Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     saved_paths = []
     for title, group, filename in tqdm(groups, desc="Generating clouds", unit="cloud"):
-        output_path = create_wordcloud(group["text"].tolist(), output_dir / filename, title)
+        output_path = create_wordcloud(group["combined_text"].tolist(), output_dir / filename, title)
         saved_paths.append(output_path)
         print(f"Saved {output_path} from {len(group)} posts.")
     return saved_paths

@@ -35,7 +35,8 @@ load_dotenv()
 
 MODEL = "gpt-5.4-mini-2026-03-17"
 SEED = 20260720 # Date of original processing
-REQUIRED_COLUMNS = ["post_id", "text", "city", "url"]
+INPUT_COLUMNS = ["post_id", "author", "title", "text", "city", "url"]
+REQUIRED_COLUMNS = INPUT_COLUMNS + ["combined_text"]
 OUTPUT_COLUMNS = REQUIRED_COLUMNS + ["narrative", "specific_topic"]
 
 TOPICS = {
@@ -91,7 +92,7 @@ TOPICS = {
 }
 
 SYSTEM_PROMPT = """You are a meticulous research classifier for Canadian Reddit posts.
-Classify the post's dominant substantive meaning into exactly one permitted specific topic. The narrative will be derived from the selected topic after classification. Use text as primary evidence and city only as contextual evidence. Never use URLs or infer facts absent from text.
+Classify the post's dominant substantive meaning into exactly one permitted specific topic. The narrative will be derived from the selected topic after classification. Use only the supplied combined title and post text as evidence. Never use URLs or infer facts absent from that text.
 
 Classify framing, not keyword occurrence. Choose the central issue, argument, experience, request, or policy response; use Unclear or mixed sparingly.
 
@@ -133,6 +134,13 @@ def text_for_prompt(value: Any) -> str:
     return "" if pd.isna(value) else str(value)
 
 
+def combine_title_text(title: Any, text: Any) -> str:
+    return "\n\n".join(
+        part for part in (text_for_prompt(title).strip(), text_for_prompt(text).strip())
+        if part
+    )
+
+
 def valid(result: dict[str, str]) -> bool:
     return (
         result.get("narrative") in TOPICS
@@ -140,10 +148,10 @@ def valid(result: dict[str, str]) -> bool:
     )
 
 
-def classify(text: str, city: str) -> dict[str, str]:
+def classify(text: str) -> dict[str, str]:
     if not text.strip():
         return {"narrative": "Unclear or mixed", "specific_topic": "Insufficient text"}
-    user_content = f"city: {city}\n\ntext:\n{text}"
+    user_content = f"text:\n{text}"
     last_error: Exception | None = None
     for attempt in range(5):
         try:
@@ -262,7 +270,7 @@ def main() -> None:
         help="Source CSV (default: filtered_posts_20261214.csv).",
     )
     parser.add_argument("--output", default="homelessness_narrative_topic_classification.csv", type=Path)
-    parser.add_argument("--checkpoint", default="homelessness_classification_checkpoint.jsonl", type=Path)
+    parser.add_argument("--checkpoint", default="homelessness_classification_combined_text_checkpoint.jsonl", type=Path)
     parser.add_argument(
         "--workers",
         "--threads",
@@ -279,16 +287,20 @@ def main() -> None:
         raise ValueError("--workers must be at least 1.")
     random.seed(SEED)
     source = pd.read_csv(args.input, dtype=object)
-    missing = [c for c in REQUIRED_COLUMNS if c not in source.columns]
+    missing = [c for c in INPUT_COLUMNS if c not in source.columns]
     if missing:
         raise ValueError(f"Missing required input columns: {missing}")
 
-    carried = source[REQUIRED_COLUMNS].copy(deep=True)
+    carried = source[INPUT_COLUMNS].copy(deep=True)
+    carried["combined_text"] = [
+        combine_title_text(title, text)
+        for title, text in zip(carried["title"], carried["text"])
+    ]
     done = load_checkpoint(args.checkpoint)
     labels: list[dict[str, str] | None] = [done.get(i) for i in range(len(carried))]
 
     pending = [
-        (i, text_for_prompt(row["text"]), text_for_prompt(row["city"]))
+        (i, text_for_prompt(row["combined_text"]))
         for i, row in carried.iterrows()
         if labels[i] is None
     ]
@@ -298,8 +310,8 @@ def main() -> None:
     with args.checkpoint.open("a", encoding="utf-8") as checkpoint:
         with ThreadPoolExecutor(max_workers=args.workers) as executor:
             futures = {
-                executor.submit(classify, text, city): i
-                for i, text, city in pending
+                executor.submit(classify, text): i
+                for i, text in pending
             }
             for future in as_completed(futures):
                 i = futures[future]
@@ -339,7 +351,7 @@ def main() -> None:
     for narrative, sample in output.groupby("narrative", sort=False):
         print(f"\nQC sample: {narrative}")
         for _, row in sample.head(5).iterrows():
-            excerpt = str(row["text"]).replace("\n", " ")[:200]
+            excerpt = str(row["combined_text"]).replace("\n", " ")[:200]
             print(f"- {row['specific_topic']}: {excerpt}")
 
 
